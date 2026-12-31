@@ -1,0 +1,106 @@
+# Copy to $RIG_HOME/settings.toml (default ~/.rig/settings.toml), then run `rig`.
+# Update the `path` and `source` entries below if your checkout lives elsewhere.
+
+[plugins]
+enable = [
+  # Built-in Rig typed Rust code-mode plugin (`run_rust` + `rig_host::call_tool`):
+  "rig_rust_codemode::RustCodeModePlugin",
+  # Hot-reloadable forge Bevy plugins:
+  "forge::ExecPlugin",
+  "forge::ProvidersPlugin",
+  "forge::EvolvePlugin",
+]
+
+[[plugins.extra]]
+plugin = "forge::ExecPlugin"
+crate = "forge"
+path = "/home/antigravity/forge/crates/forge"
+
+[[plugins.extra]]
+plugin = "forge::ProvidersPlugin"
+crate = "forge"
+path = "/home/antigravity/forge/crates/forge"
+
+[[plugins.extra]]
+plugin = "forge::EvolvePlugin"
+crate = "forge"
+path = "/home/antigravity/forge/crates/forge"
+
+# ---------------------------------------------------------------------------
+# Execution Environment (`ExecEnv` trait-object abstraction)
+# Active profile + named profiles hot-switchable at runtime with `/env <name>`
+# ---------------------------------------------------------------------------
+[forge_exec]
+kind = "local"
+allow_runtime_unsandbox = false
+
+[forge_exec.profiles.bwrap]
+kind = "sandbox"
+backend = "bubblewrap"
+root = "/home/antigravity/forge"
+network = false
+extra_writable = ["/home/antigravity/.rig/cache"]
+
+[forge_exec.profiles.docker]
+kind = "sandbox"
+backend = "docker"
+image = "rust:1.86"
+root = "/home/antigravity/forge"
+network = false
+
+[forge_exec.profiles.cloud_vm]
+kind = "remote"
+name = "devbox"
+root = "/srv/workspace"
+protocol = "gcp-compute"
+instance = "coder-vm-1"
+zone = "europe-west1-b"
+
+[forge_exec.profiles.k8s_pod]
+kind = "remote"
+name = "pod"
+root = "/workspace"
+protocol = "kubernetes"
+pod = "agent-runner-0"
+namespace = "coding-agents"
+
+[forge_exec.profiles.hybrid_cloud]
+kind = "hybrid"
+base = { kind = "local" }
+remotes = [
+  { name = "gpu", root = "/srv/train", protocol = "ssh", target = "ubuntu@gpu.internal" },
+]
+
+# ---------------------------------------------------------------------------
+# Model Providers (`ProviderBackend` trait-object abstraction -> `Connector`)
+# Inspect live readiness with `/providers` and select with `/model <vendor/id>`
+# ---------------------------------------------------------------------------
+[[forge_providers.endpoint]]
+vendor = "ollama"
+base_url = "http://127.0.0.1:11434/v1"
+format = "openai"
+models = [
+  { id = "qwen3-coder", display_name = "Qwen3 Coder (Local)", context_window = 131072, tools = true },
+]
+
+[[forge_providers.endpoint]]
+vendor = "gateway"
+base_url = "https://openrouter.ai/api/v1"
+key_env = "OPENROUTER_API_KEY"
+format = "openai"
+models = [
+  { id = "anthropic/claude-sonnet-4", context_window = 200000, tools = true },
+]
+
+[[forge_providers.failover]]
+vendor = "auto"
+alias = "coder"
+targets = ["gateway/anthropic/claude-sonnet-4", "ollama/qwen3-coder"]
+context_window = 131072
+
+# ---------------------------------------------------------------------------
+# Self-Evolution (`forge_evolve` tool + `/evolve` + `/reload`)
+# ---------------------------------------------------------------------------
+[forge_evolve]
+source = "/home/antigravity/forge"
+enabled = true
